@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15110e">
+<title>Museum Light Guide</title>
+<style>
+  :root {
+    --bg: #15110e; --panel: #201a16; --line: #3a302a;
+    --ink: #f4ede3; --muted: #a99d8f; --accent: #d8ad5f; --ok: #8cc98c; --bad: #e58a78;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  header { max-width: 560px; margin: 0 auto; padding: 18px 18px 10px; }
+  header h1 { margin: 0; font: 400 1.45rem/1.2 Georgia, "Times New Roman", serif; letter-spacing: .02em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+  main { max-width: 560px; margin: 0 auto; padding: 0 14px 48px; }
+
+  /* Camera */
+  .camera { position: relative; background: #000; border-radius: 16px; overflow: hidden;
+    min-height: 220px; display: flex; align-items: center; justify-content: center; }
+  .camera video { display: block; width: 100%; max-height: 42vh; object-fit: contain; }
+  /* once an artwork is showing, shrink the preview so the card is visible too */
+  .has-art .camera { min-height: 120px; }
+  .has-art .camera video { max-height: 22vh; }
+  .has-art .demo-led { width: 60px; height: 60px; }
+  .aim { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; transform: translate(-50%, -50%);
+    border: 2px solid var(--accent); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.38);
+    pointer-events: none; }
+  .aim::after { content: "aim the light here"; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    margin-top: 6px; white-space: nowrap; font-size: .72rem; color: var(--accent); }
+  .pill { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 8px;
+    padding: 6px 11px; border-radius: 999px; background: rgba(20,16,13,.78); font-size: .82rem;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .pill.locked .dot { background: var(--accent); }
+  .pill.receiving .dot { background: var(--ok); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px; padding: 20px; text-align: center; background: var(--panel); }
+  .start p { margin: 0; color: var(--muted); font-size: .9rem; max-width: 320px; line-height: 1.45; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 12px 22px; cursor: pointer;
+    background: var(--accent); color: #1b140d; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  .error { color: var(--bad); }
+
+  .demo-led { width: 90px; height: 90px; border-radius: 50%; background: #2a2420;
+    box-shadow: inset 0 0 0 2px #3a302a; transition: none; }
+  .demo-led.on { background: #fff6dc; box-shadow: 0 0 40px 12px rgba(255,236,190,.55); }
+  .demo-note { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center;
+    font-size: .75rem; color: var(--muted); }
+
+  /* Signal scope */
+  .scope-wrap { margin-top: 10px; }
+  #scope { display: block; width: 100%; height: 56px; border-radius: 10px; background: var(--panel); }
+  .stats { margin-top: 6px; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .warn { color: var(--bad); }
+
+  /* Artwork card */
+  .card { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px; animation: rise .5s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .frame { background: #0d0a08; border-radius: 10px; padding: 12px; text-align: center; }
+  .frame img { max-width: 100%; max-height: 52vh; border: 6px solid #6b5333; outline: 2px solid #a5814c;
+    box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+  .frame.tech { background: #efebe4; }
+  .frame.tech img { border: 0; outline: 0; box-shadow: none; border-radius: 6px; }
+  .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 170px; padding: 16px; border: 1px dashed #6d5d4f; border-radius: 8px; color: var(--muted);
+    font-size: .82rem; text-align: center; }
+  .frame.tech .placeholder { color: #6d6155; border-color: #b9ac9c; }
+  .placeholder b { font: 400 1.25rem Georgia, "Times New Roman", serif; color: var(--ink); }
+  .frame.tech .placeholder b { color: #2a221c; }
+  .placeholder code { font-size: .78rem; color: var(--accent); }
+  .frame.tech .placeholder code { color: #8a6420; }
+  .credit { margin-top: 6px; font-size: .68rem; color: #7d7064; }
+  .kind { margin-top: 14px; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .card h2 { margin: 4px 0 2px; font: 400 1.7rem/1.15 Georgia, "Times New Roman", serif; }
+  .alt { color: var(--muted); font-style: italic; font-family: Georgia, serif; }
+  .meta { margin: 8px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+  .light-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .light-head { display: flex; justify-content: space-between; gap: 10px; font-size: .75rem;
+    color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .bar { height: 4px; margin-top: 6px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .desc { margin: 14px 0 0; font: 1.06rem/1.6 Georgia, "Times New Roman", serif; }
+  .light-text { margin: 10px 0 0; font: italic 1.12rem/1.5 Georgia, "Times New Roman", serif; min-height: 1.5em; }
+  .light-text .live { color: var(--accent); }
+  .light-text .missing { color: #6d6054; letter-spacing: .1em; }
+  .specs-head { margin-top: 20px; font-size: .75rem; color: var(--muted); text-transform: uppercase;
+    letter-spacing: .06em; }
+  .specs { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: .86rem; line-height: 1.45; }
+  .specs th, .specs td { text-align: left; vertical-align: top; padding: 7px 0; border-top: 1px solid var(--line); }
+  .specs th { width: 34%; padding-right: 12px; color: var(--muted); font-weight: 500; }
+  .light-text .cursor { display: inline-block; width: .5em; height: 1em; margin-left: 1px; vertical-align: -2px;
+    background: var(--accent); animation: pulse 1s infinite; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Museum Light Guide</h1>
+  <p>Hold your phone in front of the light next to the exhibit.</p>
+</header>
+
+<main>
+  <section class="camera" id="camera">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="aim" id="aim" hidden></div>
+    <div class="pill" id="status" hidden><span class="dot"></span><span id="statusText"></span></div>
+    <div class="start" id="startPanel">
+      <p id="startMsg">The camera reads information sent by the blinking light. Nothing is recorded or uploaded.</p>
+      <button id="startBtn">Start camera</button>
+    </div>
+  </section>
+
+  <div class="scope-wrap">
+    <canvas id="scope"></canvas>
+    <div class="stats" id="stats">Signal from the aim box appears here.</div>
+  </div>
+
+  <article class="card" id="card" hidden>
+    <div class="frame" id="frame"><img id="artImg" alt=""><div class="placeholder" id="artPlaceholder" hidden></div></div>
+    <div class="credit" id="artCredit"></div>
+    <div class="kind" id="artKind"></div>
+    <h2 id="artTitle"></h2>
+    <div class="alt" id="artAlt"></div>
+    <p class="meta" id="artMeta"></p>
+    <div class="light-box" id="lightBox" hidden>
+      <div class="light-head"><span>Received through light</span><span id="progressText"></span></div>
+      <div class="bar"><div id="bar"></div></div>
+      <p class="light-text" id="lightText"></p>
+    </div>
+    <p class="desc" id="artDesc"></p>
+    <div id="specsBox" hidden>
+      <div class="specs-head">Specifications</div>
+      <table class="specs" id="artSpecs"></table>
+    </div>
+  </article>
+</main>
+
+<script src="catalog.js"></script>
+<script src="vlc-decoder.js"></script>
+<script>
+'use strict';
+
+// ======================= Settings (keep in sync with the Arduino sketch) =======================
+const BIT_MS = 100;          // = BIT_US / 1000 in MuseumLightBeacon.ino
+const ROI_FRACTION = 0.3;    // aim box size, as a fraction of the shorter side of the camera image
+const GRAB = 48;             // the aim box is shrunk to GRAB x GRAB pixels before averaging
+const SCOPE_MS = 6000;       // how much signal history the little graph shows
+
+// Demo mode: open index.html?demo to test the app without hardware.
+// ?demo=3 picks exhibit 3 from catalog.js, &speed=10 runs it faster.
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
+const DEMO_ID = (window.CATALOG && CATALOG[Number(params.get('demo'))]) ? Number(params.get('demo')) : 1;
+const DEMO_SPEED = Math.max(1, Number(params.get('speed')) || 6);
+
+// ======================= Elements =======================
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const grab = document.createElement('canvas');
+grab.width = grab.height = GRAB;
+const gctx = grab.getContext('2d', { willReadFrequently: true });
+
+// ======================= What has been received =======================
+const rx = { artworkId: null, total: null, chunks: new Map(), live: null, done: false };
+
+const decoder = new VLC.LightDecoder({
+  bitMs: BIT_MS,
+  onPacket: handlePacket,
+  onPartial: (p) => {
+    rx.live = p;
+    if (rx.artworkId !== null && (!p || p.artworkId === rx.artworkId)) renderDescription();
+  },
+});
+
+function handlePacket(p) {
+  if (p.artworkId !== rx.artworkId) showArtwork(p.artworkId);
+  if (p.type === 'id') rx.total = p.chunkCount;
+  else rx.chunks.set(p.index, p.text);
+  renderDescription();
+}
+
+function showArtwork(id) {
+  rx.artworkId = id;
+  rx.total = null;
+  rx.chunks = new Map();
+  rx.live = null;
+  rx.done = false;
+
+  const art = window.CATALOG && CATALOG[id];
+  $('card').hidden = false;
+  document.body.classList.add('has-art');
+  requestAnimationFrame(layoutAim);
+  $('artKind').textContent = !art ? '' : art.kind === 'technology' ? 'Technology showcase' : 'Artwork';
+  $('artTitle').textContent = art ? art.title : 'Exhibit #' + id;
+  $('artAlt').textContent = art && art.altTitle ? art.altTitle : '';
+
+  const meta = $('artMeta');
+  meta.textContent = '';
+  const lines = art ? (art.meta || []) : ['This exhibit is not in the phone\u2019s catalog (catalog.js) yet.'];
+  lines.forEach((line, i) => {
+    if (i) meta.appendChild(document.createElement('br'));
+    meta.appendChild(document.createTextNode(line));
+  });
+
+  // Specifications table (technology pieces)
+  const table = $('artSpecs');
+  table.textContent = '';
+  const specs = art && art.specs ? art.specs : [];
+  specs.forEach(([label, value]) => {
+    const tr = table.insertRow();
+    const th = document.createElement('th');
+    th.textContent = label;
+    tr.appendChild(th);
+    // keep numbers and their units on one line (e.g. "254 g", "460 ppi")
+    tr.insertCell().textContent = value.replace(
+      /(\d) (?=(g|mm|ppi|GB|TB|h|Hz|nits|kWh|kW|hp|mi|km|lb|kg|MP|Wh|W|cm|m)\b)/g, '$1\u00a0');
+  });
+  $('specsBox').hidden = specs.length === 0;
+
+  // Image: local file first, then the online copy, then a placeholder.
+  const frame = $('frame'), img = $('artImg'), ph = $('artPlaceholder');
+  frame.hidden = !art;
+  frame.classList.toggle('tech', !!art && art.kind === 'technology');
+  $('artCredit').textContent = '';
+  const showPlaceholder = () => {
+    img.hidden = true;
+    ph.hidden = false;
+    ph.textContent = '';
+    const title = document.createElement('b');
+    title.textContent = art.title;
+    const note = document.createElement('span');
+    note.textContent = 'Photo not added yet. Save one as';
+    const file = document.createElement('code');
+    file.textContent = 'phone/' + (art.image || 'images/...');
+    ph.append(title, note, file);
+  };
+  if (art && (art.image || art.imageOnline)) {
+    img.hidden = false;
+    ph.hidden = true;
+    img.alt = art.title;
+    img.onload = () => { $('artCredit').textContent = art.imageCredit || ''; };
+    img.onerror = () => {
+      if (art.imageOnline && img.src !== art.imageOnline) img.src = art.imageOnline;
+      else showPlaceholder();
+    };
+    img.src = art.image || art.imageOnline;
+  } else if (art) {
+    showPlaceholder();
+  }
+  if (navigator.vibrate) navigator.vibrate(80);
+}
+
+function renderDescription() {
+  const art = window.CATALOG && CATALOG[rx.artworkId];
+
+  // Full description: stored on the phone, shown as soon as the exhibit is known.
+  $('artDesc').textContent = art ? art.description : '';
+
+  // Short fact: really sent through the light, shown as it arrives.
+  if (rx.total === 0) {                    // station sends only the ID
+    $('lightBox').hidden = true;
+    return;
+  }
+  $('lightBox').hidden = false;
+
+  const live = rx.live && rx.live.artworkId === rx.artworkId ? rx.live : null;
+  let n = rx.total;
+  if (n === null) {                        // ID packet not seen yet: show what we have
+    n = 0;
+    rx.chunks.forEach((_, i) => { n = Math.max(n, i + 1); });
+    if (live) n = Math.max(n, live.index + 1);
+  }
+
+  const out = $('lightText');
+  out.textContent = '';
+  for (let i = 0; i < n; i++) {
+    if (rx.chunks.has(i)) {
+      out.appendChild(document.createTextNode(rx.chunks.get(i)));
+    } else if (live && live.index === i) {
+      const s = document.createElement('span');
+      s.className = 'live';
+      s.textContent = live.text;
+      const c = document.createElement('span');
+      c.className = 'cursor';
+      out.append(s, c);
+    } else {
+      const m = document.createElement('span');
+      m.className = 'missing';
+      m.textContent = ' \u00b7\u00b7\u00b7 ';
+      out.appendChild(m);
+    }
+  }
+
+  const got = rx.chunks.size;
+  const total = rx.total;
+  const done = total !== null && got >= total;
+  $('bar').style.width = (total ? Math.round(100 * got / total) : 0) + '%';
+  $('progressText').textContent = done ? 'complete \u2713'
+    : live ? (total > 1 ? 'part ' + (live.index + 1) + ' of ' + total : 'receiving\u2026')
+    : got ? got + ' of ' + (total ?? '?') + ' parts'
+    : 'waiting\u2026';
+
+  if (done && !rx.done) {
+    rx.done = true;
+    if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
+  }
+}
+
+// ======================= Camera frames -> brightness -> decoder =======================
+let lastFrameT = -Infinity;
+const recent = [];                        // {t, v, thr, level} for the graph and fps
+
+function feed(t, v) {
+  if (!(t > lastFrameT)) return;          // duplicate or out-of-order frame
+  lastFrameT = t;
+  decoder.push(t, v);
+  recent.push({ t, v, thr: decoder.hasSignal ? decoder.threshold : null,
+                level: decoder.hasSignal ? decoder.level : null });
+  while (recent.length && recent[0].t < t - SCOPE_MS) recent.shift();
+}
+
+function measure(t) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const side = Math.min(vw, vh) * ROI_FRACTION;
+  gctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, GRAB, GRAB);
+  const px = gctx.getImageData(0, 0, GRAB, GRAB).data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  feed(t, sum / (GRAB * GRAB));
+}
+
+// Best available frame timestamp: the camera's capture time if the browser gives it,
+// otherwise the frame's media time, otherwise the time the callback ran.
+let tsMode = null, tsBad = 0, tsLast = -Infinity;
+function frameTime(now, meta) {
+  if (tsMode === null) {
+    tsMode = typeof meta.captureTime === 'number' ? 'capture'
+           : (typeof meta.mediaTime === 'number' && meta.mediaTime > 0) ? 'media' : 'now';
+  }
+  const t = tsMode === 'capture' ? meta.captureTime : tsMode === 'media' ? meta.mediaTime * 1000 : now;
+  if (t > tsLast) { tsBad = 0; tsLast = t; return t; }
+  if (++tsBad > 5 && tsMode !== 'now') {   // timestamps not advancing: fall back to the clock
+    tsMode = 'now'; tsLast = -Infinity; lastFrameT = -Infinity;
+    recent.length = 0;
+    decoder.reset();
+  }
+  return null;
+}
+
+function startFrameLoop() {
+  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+    const onFrame = (now, meta) => {
+      const t = frameTime(now, meta);
+      if (t !== null) measure(t);
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.requestVideoFrameCallback(onFrame);
+  } else {                                 // older browsers
+    let lastMedia = -1;
+    const tick = () => {
+      if (video.currentTime !== lastMedia) { lastMedia = video.currentTime; measure(performance.now()); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error(window.isSecureContext ? 'This browser cannot use the camera.' : 'insecure');
+  }
+  const attempts = [
+    { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } },
+    { facingMode: { ideal: 'environment' } },
+    true,
+  ];
+  let stream = null, lastErr = null;
+  for (const v of attempts) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); break; }
+    catch (e) { lastErr = e; if (e.name === 'NotAllowedError') break; }
+  }
+  if (!stream) throw lastErr;
+  video.srcObject = stream;
+  await video.play();
+  $('aim').hidden = false;
+  startFrameLoop();
+}
+
+// ======================= Demo mode (no hardware needed) =======================
+function startDemo() {
+  video.hidden = true;
+  const led = document.createElement('div');
+  led.className = 'demo-led';
+  const note = document.createElement('div');
+  note.className = 'demo-note';
+  note.textContent = 'Demo: exhibit ' + DEMO_ID + ', simulated LED and 30 fps camera, ' + DEMO_SPEED + '× speed';
+  $('camera').append(led, note);
+
+  const packets = VLC.buildPackets({ artworkId: DEMO_ID, text: CATALOG[DEMO_ID].lightText, chunkSize: 32 });
+  const OFF = 10, WARM = 20;              // LED off (no phone yet), then warm-up, then packets on repeat
+  const pattern = [].concat(Array(OFF).fill(0), Array(WARM).fill(1), VLC.packetsToBits(packets, 15));
+  const loopFrom = OFF + WARM;
+  const frameMs = 1000 / 30;
+  let simT = 0;
+  setInterval(() => {
+    let on = 0;
+    for (let k = 0; k < DEMO_SPEED; k++) {
+      simT += frameMs + (Math.random() - 0.5) * 6;          // camera timing jitter
+      const i = Math.floor(simT / BIT_MS);
+      const idx = i < pattern.length ? i : loopFrom + (i - loopFrom) % (pattern.length - loopFrom);
+      on = pattern[idx];
+      feed(simT, 45 + (on ? 140 : 0) + (Math.random() - 0.5) * 4);
+    }
+    led.classList.toggle('on', !!on);
+  }, frameMs);
+}
+
+// ======================= Screen: status, graph, stats =======================
+function layoutAim() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh || !video.clientWidth) return;
+  const scale = Math.min(video.clientWidth / vw, video.clientHeight / vh);
+  const side = Math.round(Math.min(vw, vh) * ROI_FRACTION * scale);
+  $('aim').style.width = $('aim').style.height = side + 'px';
+}
+
+const STATUS = {
+  searching: 'Point the camera at the light',
+  locked: 'Light found — waiting for data',
+  receiving: 'Receiving…',
+};
+
+function drawScope() {
+  const c = $('scope');
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  if (recent.length < 2) return;
+
+  const t1 = recent[recent.length - 1].t, t0 = t1 - SCOPE_MS;
+  let lo = Infinity, hi = -Infinity;
+  for (const r of recent) { lo = Math.min(lo, r.v); hi = Math.max(hi, r.v); }
+  if (hi - lo < 12) { const m = (hi + lo) / 2; lo = m - 6; hi = m + 6; }
+  const pad = 6 * dpr;
+  const x = (t) => (t - t0) / SCOPE_MS * W;
+  const y = (v) => H - pad - (v - lo) / (hi - lo) * (H - 2 * pad);
+
+  g.fillStyle = 'rgba(216,173,95,0.14)';           // decoded ON periods
+  for (let i = 0; i < recent.length - 1; i++) {
+    if (recent[i].level === 1) g.fillRect(x(recent[i].t), 0, x(recent[i + 1].t) - x(recent[i].t) + 0.5, H);
+  }
+  g.setLineDash([4 * dpr, 4 * dpr]);               // threshold
+  g.strokeStyle = 'rgba(244,237,227,0.35)';
+  g.lineWidth = dpr;
+  g.beginPath();
+  let started = false;
+  for (const r of recent) {
+    if (r.thr === null) { started = false; continue; }
+    if (!started) { g.moveTo(x(r.t), y(r.thr)); started = true; } else g.lineTo(x(r.t), y(r.thr));
+  }
+  g.stroke();
+  g.setLineDash([]);
+  g.strokeStyle = '#d8ad5f';                       // brightness
+  g.lineWidth = 1.6 * dpr;
+  g.beginPath();
+  recent.forEach((r, i) => (i ? g.lineTo(x(r.t), y(r.v)) : g.moveTo(x(r.t), y(r.v))));
+  g.stroke();
+}
+
+let lastStatsUpdate = 0;
+function uiLoop(now) {
+  drawScope();
+  if (now - lastStatsUpdate > 250) {
+    lastStatsUpdate = now;
+    layoutAim();
+    const st = decoder.state;
+    const pill = $('status');
+    if (!$('startPanel').hidden) pill.hidden = true;
+    else {
+      // Station has finished sending and holds its light steady: say so instead of "point the camera".
+      const finished = st === 'searching' && rx.artworkId !== null && (rx.done || rx.total === 0);
+      pill.hidden = false;
+      pill.className = 'pill ' + (finished ? 'locked' : st);
+      $('statusText').textContent = finished ? 'All received \u2713' : STATUS[st];
+    }
+
+    let fps = 0;
+    if (recent.length > 1) {
+      const tEnd = recent[recent.length - 1].t;
+      const n = recent.filter((r) => r.t > tEnd - 2000).length;
+      fps = Math.round(n / 2);
+    }
+    const s = decoder.stats;
+    const stats = $('stats');
+    if (s.frames > 0) {
+      stats.textContent = fps + ' fps · ' + s.bytes + ' bytes · ' + s.packets + ' packets · ' +
+        s.crcErrors + ' CRC / ' + s.framingErrors + ' framing errors';
+      if (s.frames > 90 && fps > 0 && fps < 25) {
+        const w = document.createElement('div');
+        w.className = 'warn';
+        w.textContent = 'Camera is only giving ' + fps + ' fps (the link needs about 30). ' +
+          'More room light usually helps, or slow both sides down to 150 ms per bit.';
+        stats.appendChild(w);
+      }
+    }
+  }
+  requestAnimationFrame(uiLoop);
+}
+requestAnimationFrame(uiLoop);
+
+// ======================= Start =======================
+async function keepScreenOn() {
+  try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* optional */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepScreenOn(); });
+
+if (DEMO) $('startBtn').textContent = 'Start demo';
+
+$('startBtn').addEventListener('click', async () => {
+  $('startBtn').disabled = true;
+  try {
+    if (DEMO) startDemo(); else await startCamera();
+    $('startPanel').hidden = true;
+    keepScreenOn();
+  } catch (e) {
+    const msg = $('startMsg');
+    msg.className = 'error';
+    if (e && e.message === 'insecure' || !window.isSecureContext) {
+      msg.textContent = 'The camera only works when this page is opened over https:// (or localhost). See the README, section "Put the phone app online".';
+    } else if (e && e.name === 'NotAllowedError') {
+      msg.textContent = 'Camera permission was refused. Allow camera access for this site in the browser settings, then try again.';
+    } else {
+      msg.textContent = 'Could not start the camera: ' + (e && e.message ? e.message : e);
+    }
+    $('startBtn').disabled = false;
+  }
+});
+window.addEventListener('resize', layoutAim);
+video.addEventListener('loadedmetadata', layoutAim);
+</script>
+</body>
+</html>
